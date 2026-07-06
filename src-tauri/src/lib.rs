@@ -1,7 +1,7 @@
 mod agent;
 mod config;
 
-use agent::{AgentInstance, AgentManager};
+use agent::{command_available, AgentInstance, AgentManager};
 use config::{AgentConfig, AgentTransport, AgentsConfig, ConfigManager};
 use parking_lot::RwLock;
 use std::sync::Arc;
@@ -37,6 +37,21 @@ fn get_config_path(state: State<AppState>) -> Result<String, String> {
         .as_ref()
         .map(|cm| cm.get_config_path().to_string_lossy().to_string())
         .ok_or_else(|| "Config manager not initialized".to_string())
+}
+
+#[tauri::command]
+fn detect_agent(name: String, state: State<AppState>) -> Result<bool, String> {
+    let config_manager = state.config_manager.read();
+    let config = config_manager
+        .as_ref()
+        .ok_or_else(|| "Config manager not initialized".to_string())?
+        .get_config();
+    let agent = config
+        .agents
+        .get(&name)
+        .ok_or_else(|| format!("Agent '{}' not found in config", name))?;
+
+    Ok(command_available(agent.command.as_deref()))
 }
 
 #[tauri::command]
@@ -247,6 +262,7 @@ pub fn run() {
             get_config,
             reload_config,
             get_config_path,
+            detect_agent,
             spawn_agent,
             send_to_agent,
             kill_agent,

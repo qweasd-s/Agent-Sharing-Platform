@@ -130,6 +130,12 @@ export async function getConfigPath(): Promise<string> {
   return WEB_CONFIG_PATH_LABEL;
 }
 
+export async function detectAgent(name: string): Promise<boolean> {
+  if (!isDesktop()) return true;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('detect_agent', { name });
+}
+
 export async function addAgent(
   name: string,
   command: string | null,

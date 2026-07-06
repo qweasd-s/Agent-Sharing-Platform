@@ -26,6 +26,33 @@ use shell_escape;
 
 use crate::config::{AgentConfig, AgentTransport};
 
+pub fn launcher_name(command: Option<&str>) -> Option<&str> {
+    command.map(str::trim).filter(|command| !command.is_empty())
+}
+
+pub fn command_available(command: Option<&str>) -> bool {
+    let Some(command) = launcher_name(command) else {
+        return false;
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("where")
+            .arg(command)
+            .creation_flags(0x08000000)
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new("sh")
+            .args(["-lc", "command -v -- \"$1\" >/dev/null 2>&1", "sh", command])
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentInstance {
     pub id: String,
@@ -298,5 +325,23 @@ impl AgentManager {
 impl Default for AgentManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::launcher_name;
+
+    #[test]
+    fn launcher_name_accepts_configured_launchers() {
+        assert_eq!(launcher_name(Some("npx")), Some("npx"));
+        assert_eq!(launcher_name(Some("hermes")), Some("hermes"));
+    }
+
+    #[test]
+    fn launcher_name_rejects_missing_or_blank_commands() {
+        assert_eq!(launcher_name(None), None);
+        assert_eq!(launcher_name(Some("")), None);
+        assert_eq!(launcher_name(Some("   ")), None);
     }
 }
