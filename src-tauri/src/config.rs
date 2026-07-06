@@ -327,14 +327,34 @@ mod tests {
     #[test]
     fn defaults_include_only_product_agents() {
         let cfg = AgentsConfig::default();
-        let names: Vec<_> = cfg.agents.keys().map(String::as_str).collect();
+        let expected = [
+            ("Codex CLI", "npx", &["@zed-industries/codex-acp@latest"][..]),
+            (
+                "Claude Code",
+                "npx",
+                &["@agentclientprotocol/claude-agent-acp@latest"][..],
+            ),
+            ("OpenClaw", "npx", &["openclaw", "acp"][..]),
+            ("Hermes Agent", "hermes", &["acp"][..]),
+        ];
+
         assert_eq!(
-            names,
-            ["Codex CLI", "Claude Code", "OpenClaw", "Hermes Agent"]
+            cfg.agents.keys().map(String::as_str).collect::<Vec<_>>(),
+            expected.map(|(name, _, _)| name)
         );
-        for (_, a) in &cfg.agents {
+        for ((_, a), (_, command, args)) in cfg.agents.iter().zip(expected) {
             assert_eq!(a.transport, AgentTransport::Stdio);
-            assert!(a.command.is_some());
+            assert_eq!(a.command.as_deref(), Some(command));
+            assert_eq!(
+                a.args
+                    .as_deref()
+                    .unwrap()
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                args
+            );
+            assert!(a.env.is_empty());
         }
     }
 }
