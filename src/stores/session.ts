@@ -10,6 +10,7 @@ import { AcpClientBridge, createAcpClient } from '../lib/acp-bridge';
 import { onAgentStderr, spawnAgent, killAgent } from '../lib/host';
 import { isDesktop } from '../lib/platform';
 import { useConfigStore } from './config';
+import { canInteractWithViewedSession } from './session-view';
 import type { SessionNotification, AuthMethod } from '@agentclientprotocol/sdk';
 
 const STORE_PATH = 'sessions.json';
@@ -40,6 +41,7 @@ export const useSessionStore = defineStore('session', () => {
   // State
   const savedSessions = ref<SavedSession[]>([]);
   const currentSession = ref<SavedSession | null>(null);
+  const viewedSessionId = ref<string | null>(null);
   const messages = ref<ChatMessage[]>([]);
   const toolCalls = ref<Map<string, ToolCallInfo>>(new Map());
   const isConnected = ref(false);
@@ -86,6 +88,22 @@ export const useSessionStore = defineStore('session', () => {
   // Computed
   const hasActiveSession = computed(() => currentSession.value !== null);
   const messageList = computed(() => messages.value);
+  const viewedSession = computed(() =>
+    savedSessions.value.find((session) => session.id === viewedSessionId.value)
+      ?? currentSession.value
+  );
+  const viewedMessages = computed(() =>
+    viewedSessionId.value === currentSession.value?.id
+      ? messages.value
+      : viewedSession.value?.messages ?? []
+  );
+  const canInteract = computed(() =>
+    canInteractWithViewedSession(
+      viewedSessionId.value,
+      currentSession.value?.id ?? null,
+      isConnected.value
+    )
+  );
   const toolCallList = computed(() => Array.from(toolCalls.value.values()));
   // Only sessions that support resuming (loadSession capability)
   const resumableSessions = computed(() => 
@@ -108,11 +126,27 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  function snapshotLiveMessages() {
+    if (!currentSession.value) return;
+
+    const savedSession = savedSessions.value.find(
+      (session) => session.id === currentSession.value?.id
+    );
+    if (savedSession) {
+      savedSession.messages = structuredClone(messages.value);
+    }
+  }
+
   async function saveSessionsToStore() {
     if (store) {
+      snapshotLiveMessages();
       await store.set('sessions', savedSessions.value);
       await store.save();
     }
+  }
+
+  function viewSession(sessionId: string) {
+    viewedSessionId.value = sessionId;
   }
 
   // Handle an unexpected transport close (e.g. WebSocket dropped while idle,
@@ -490,11 +524,12 @@ export const useSessionStore = defineStore('session', () => {
       };
 
       currentSession.value = session;
+      viewedSessionId.value = session.id;
+      messages.value = [];
       savedSessions.value.push(session);
       await saveSessionsToStore();
-      
+
       isConnected.value = true;
-      messages.value = [];
       toolCalls.value.clear();
       
       // Track successful session creation
@@ -668,6 +703,7 @@ export const useSessionStore = defineStore('session', () => {
       }
 
       currentSession.value = savedSession;
+      viewedSessionId.value = savedSession.id;
       isConnected.value = true;
       // Messages already populated by session/update notifications during loadSession
 
@@ -920,6 +956,7 @@ export const useSessionStore = defineStore('session', () => {
     // State
     savedSessions,
     currentSession,
+    viewedSessionId,
     messages,
     isConnected,
     isLoading,
@@ -941,11 +978,15 @@ export const useSessionStore = defineStore('session', () => {
     // Computed
     hasActiveSession,
     messageList,
+    viewedSession,
+    viewedMessages,
+    canInteract,
     toolCallList,
     resumableSessions,
     
     // Actions
     initStore,
+    viewSession,
     createSession,
     resumeSession,
     sendPrompt,

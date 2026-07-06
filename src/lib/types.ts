@@ -76,6 +76,7 @@ export interface SavedSession {
   title: string;
   lastUpdated: number;
   cwd: string;
+  messages?: ChatMessage[];
   supportsLoadSession?: boolean; // Whether the agent supports session/load
 }
 
