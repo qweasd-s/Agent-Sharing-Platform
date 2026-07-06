@@ -81,13 +81,10 @@ impl Default for AgentsConfig {
     fn default() -> Self {
         let mut agents = IndexMap::new();
         agents.insert(
-            "GitHub Copilot".to_string(),
+            "Codex CLI".to_string(),
             AgentConfig::stdio(
                 "npx".to_string(),
-                vec![
-                    "@github/copilot-language-server@latest".to_string(),
-                    "--acp".to_string(),
-                ],
+                vec!["@zed-industries/codex-acp@latest".to_string()],
                 std::collections::HashMap::new(),
             ),
         );
@@ -100,83 +97,10 @@ impl Default for AgentsConfig {
             ),
         );
         agents.insert(
-            "Gemini CLI".to_string(),
-            AgentConfig::stdio(
-                "npx".to_string(),
-                vec![
-                    "@google/gemini-cli@latest".to_string(),
-                    "--experimental-acp".to_string(),
-                ],
-                std::collections::HashMap::new(),
-            ),
-        );
-        agents.insert(
-            "Qwen Code".to_string(),
-            AgentConfig::stdio(
-                "npx".to_string(),
-                vec![
-                    "@qwen-code/qwen-code@latest".to_string(),
-                    "--acp".to_string(),
-                    "--experimental-skills".to_string(),
-                ],
-                std::collections::HashMap::new(),
-            ),
-        );
-        agents.insert(
-            "Auggie CLI".to_string(),
-            AgentConfig::stdio(
-                "npx".to_string(),
-                vec![
-                    "@augmentcode/auggie@latest".to_string(),
-                    "--acp".to_string(),
-                ],
-                {
-                    let mut env = std::collections::HashMap::new();
-                    env.insert("AUGMENT_DISABLE_AUTO_UPDATE".to_string(), "1".to_string());
-                    env
-                },
-            ),
-        );
-        agents.insert(
-            "Qoder CLI".to_string(),
-            AgentConfig::stdio(
-                "npx".to_string(),
-                vec![
-                    "@qoder-ai/qodercli@latest".to_string(),
-                    "--acp".to_string(),
-                ],
-                std::collections::HashMap::new(),
-            ),
-        );
-        agents.insert(
-            "Codex CLI".to_string(),
-            AgentConfig::stdio(
-                "npx".to_string(),
-                vec!["@zed-industries/codex-acp@latest".to_string()],
-                std::collections::HashMap::new(),
-            ),
-        );
-        agents.insert(
-            "OpenCode".to_string(),
-            AgentConfig::stdio(
-                "npx".to_string(),
-                vec!["opencode-ai@latest".to_string(), "acp".to_string()],
-                std::collections::HashMap::new(),
-            ),
-        );
-        agents.insert(
             "OpenClaw".to_string(),
             AgentConfig::stdio(
                 "npx".to_string(),
                 vec!["openclaw".to_string(), "acp".to_string()],
-                std::collections::HashMap::new(),
-            ),
-        );
-        agents.insert(
-            "Kiro CLI".to_string(),
-            AgentConfig::stdio(
-                "kiro-cli".to_string(),
-                vec!["acp".to_string()],
                 std::collections::HashMap::new(),
             ),
         );
@@ -401,9 +325,13 @@ mod tests {
     }
 
     #[test]
-    fn defaults_keep_all_eleven_stdio_agents() {
+    fn defaults_include_only_product_agents() {
         let cfg = AgentsConfig::default();
-        assert_eq!(cfg.agents.len(), 11);
+        let names: Vec<_> = cfg.agents.keys().map(String::as_str).collect();
+        assert_eq!(
+            names,
+            ["Codex CLI", "Claude Code", "OpenClaw", "Hermes Agent"]
+        );
         for (_, a) in &cfg.agents {
             assert_eq!(a.transport, AgentTransport::Stdio);
             assert!(a.command.is_some());
