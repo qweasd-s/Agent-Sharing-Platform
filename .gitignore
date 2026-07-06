@@ -49,3 +49,6 @@ Desktop.ini
 *.AppImage
 *.deb
 *.rpm
+
+# Local feature worktrees
+.worktrees/
