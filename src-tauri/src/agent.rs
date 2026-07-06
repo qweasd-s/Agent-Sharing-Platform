@@ -336,6 +336,7 @@ mod tests {
     fn launcher_name_accepts_configured_launchers() {
         assert_eq!(launcher_name(Some("npx")), Some("npx"));
         assert_eq!(launcher_name(Some("hermes")), Some("hermes"));
+        assert_eq!(launcher_name(Some("  npx  ")), Some("npx"));
     }
 
     #[test]
