@@ -10,7 +10,10 @@ import { AcpClientBridge, createAcpClient } from '../lib/acp-bridge';
 import { onAgentStderr, spawnAgent, killAgent } from '../lib/host';
 import { isDesktop } from '../lib/platform';
 import { useConfigStore } from './config';
-import { canInteractWithViewedSession } from './session-view';
+import {
+  canInteractWithViewedSession,
+  snapshotMessages,
+} from './session-view';
 import type { SessionNotification, AuthMethod } from '@agentclientprotocol/sdk';
 
 const STORE_PATH = 'sessions.json';
@@ -133,7 +136,7 @@ export const useSessionStore = defineStore('session', () => {
       (session) => session.id === currentSession.value?.id
     );
     if (savedSession) {
-      savedSession.messages = structuredClone(messages.value);
+      savedSession.messages = snapshotMessages(messages.value);
     }
   }
 

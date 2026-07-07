@@ -1,4 +1,5 @@
-import type { SavedSession } from '../lib/types';
+import { toRaw } from 'vue';
+import type { ChatMessage, SavedSession } from '../lib/types';
 
 export function sessionsForAgent(
   sessions: SavedSession[],
@@ -18,5 +19,11 @@ export function canInteractWithViewedSession(
     isConnected &&
     viewedSessionId !== null &&
     viewedSessionId === liveSessionId
+  );
+}
+
+export function snapshotMessages(messages: ChatMessage[]): ChatMessage[] {
+  return structuredClone(
+    toRaw(messages).map((message) => toRaw(message))
   );
 }
