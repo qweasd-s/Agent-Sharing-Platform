@@ -8,6 +8,7 @@ import { SUPPORTED_AGENTS } from './lib/agent-catalog';
 import AgentRail from './components/AgentRail.vue';
 import ChatView from './components/ChatView.vue';
 import ExecutionPanel from './components/ExecutionPanel.vue';
+import StatusBar from './components/StatusBar.vue';
 import PermissionDialog from './components/PermissionDialog.vue';
 import SettingsView from './components/SettingsView.vue';
 import AuthMethodDialog from './components/AuthMethodDialog.vue';
@@ -274,13 +275,14 @@ function clearError() {
 </script>
 
 <template>
-  <div
-    class="app-container workspace-shell"
-    :class="{
-      'narrow-layout': isNarrowLayout,
-      'sidebar-collapsed': !showSidebar,
-    }"
-  >
+  <div class="desktop-shell">
+    <div
+      class="app-container workspace-shell"
+      :class="{
+        'narrow-layout': isNarrowLayout,
+        'sidebar-collapsed': !showSidebar,
+      }"
+    >
     <!-- Sidebar (slides in as a drawer on narrow viewports) -->
     <aside
       v-show="showSidebar"
@@ -288,7 +290,7 @@ function clearError() {
       :class="{ 'is-drawer': isNarrowLayout }"
     >
       <div class="sidebar-header">
-        <h1>ACP UI</h1>
+        <h1>Agent Desk</h1>
         <div class="header-actions">
           <button 
             class="settings-btn" 
@@ -418,7 +420,7 @@ function clearError() {
         
         <!-- Welcome screen when not connected -->
         <div v-else class="welcome-screen">
-          <h2>Welcome to ACP UI</h2>
+          <h2>Welcome to Agent Desk</h2>
           <p>Select an Agent, create a new session, or open a saved session to browse its history.</p>
           <p v-if="!hasAgents" class="hint">
             Configure Codex, Claude Code, OpenClaw, or Hermes to begin.
@@ -444,6 +446,9 @@ function clearError() {
     >
       <ExecutionPanel />
     </aside>
+    </div>
+
+    <StatusBar />
     
     <!-- Permission Dialog -->
     <PermissionDialog 
@@ -527,10 +532,19 @@ html, body, #app {
 </style>
 
 <style scoped>
+.desktop-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-main);
+}
+
 .app-container {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 280px minmax(480px, 1fr) 320px;
-  height: 100vh;
   overflow: hidden;
 }
 
