@@ -4,6 +4,7 @@ import type { ChatMessage, SavedSession } from '../lib/types';
 import {
   canInteractWithViewedSession,
   sessionsForAgent,
+  shouldReplayAfterReconnect,
   snapshotMessages,
 } from './session-view';
 
@@ -71,5 +72,11 @@ describe('snapshotMessages', () => {
     expect(snapshot[0].toolCalls).not.toBe(messages.value[0].toolCalls);
     expect(snapshot[0].toolCalls?.[0].locations)
       .not.toBe(messages.value[0].toolCalls?.[0].locations);
+  });
+});
+
+describe('reconnect policy', () => {
+  it('never automatically replays a prompt after reconnect', () => {
+    expect(shouldReplayAfterReconnect()).toBe(false);
   });
 });

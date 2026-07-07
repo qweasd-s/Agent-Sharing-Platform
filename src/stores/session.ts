@@ -12,12 +12,19 @@ import { isDesktop } from '../lib/platform';
 import { useConfigStore } from './config';
 import {
   canInteractWithViewedSession,
+  shouldReplayAfterReconnect,
   snapshotMessages,
 } from './session-view';
 import type { SessionNotification, AuthMethod } from '@agentclientprotocol/sdk';
 
 const STORE_PATH = 'sessions.json';
 const PROTOCOL_VERSION = 1;
+
+interface DiagnosticEvent {
+  id: string;
+  message: string;
+  timestamp: number;
+}
 
 // App version (loaded once at startup)
 let appVersion = '0.1.0';
@@ -57,6 +64,7 @@ export const useSessionStore = defineStore('session', () => {
   const isReconnecting = ref(false);
   const error = ref<string | null>(null);
   const pendingPermission = ref<PermissionRequest | null>(null);
+  const diagnosticEvents = ref<DiagnosticEvent[]>([]);
   
   // Authentication state
   const pendingAuthMethods = ref<AuthMethod[]>([]);
@@ -140,11 +148,28 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  function addDiagnosticEvent(message: string) {
+    diagnosticEvents.value.push({
+      id: crypto.randomUUID(),
+      message,
+      timestamp: Date.now(),
+    });
+    if (diagnosticEvents.value.length > 100) {
+      diagnosticEvents.value.splice(0, diagnosticEvents.value.length - 100);
+    }
+  }
+
   async function saveSessionsToStore() {
     if (store) {
-      snapshotLiveMessages();
-      await store.set('sessions', savedSessions.value);
-      await store.save();
+      try {
+        snapshotLiveMessages();
+        await store.set('sessions', savedSessions.value);
+        await store.save();
+      } catch (e) {
+        error.value = 'This conversation could not be saved. Keep the app open and retry.';
+        console.warn('Failed to save sessions:', e);
+        trackError(e instanceof Error ? e : new Error(String(e)));
+      }
     }
   }
 
@@ -288,7 +313,9 @@ export const useSessionStore = defineStore('session', () => {
         break;
 
       default:
-        console.log('Unhandled session update:', update);
+        addDiagnosticEvent(
+          `Unsupported ACP update: ${(update as { sessionUpdate?: string }).sessionUpdate ?? 'unknown'}`
+        );
     }
   }
 
@@ -708,7 +735,12 @@ export const useSessionStore = defineStore('session', () => {
       currentSession.value = savedSession;
       viewedSessionId.value = savedSession.id;
       isConnected.value = true;
-      // Messages already populated by session/update notifications during loadSession
+      // Prefer the agent's replay notifications. If this ACP adapter does not
+      // replay history during loadSession, restore the locally persisted
+      // transcript without replaying the last prompt.
+      if (messages.value.length === 0 && savedSession.messages?.length) {
+        messages.value = snapshotMessages(savedSession.messages);
+      }
 
       // Track successful session resume
       trackEvent('SessionResumed', { agentName: savedSession.agentName, success: 'true' });
@@ -944,6 +976,9 @@ export const useSessionStore = defineStore('session', () => {
     isReconnecting.value = true;
     try {
       await resumeSession(session);
+      if (shouldReplayAfterReconnect()) {
+        addDiagnosticEvent('Automatic prompt replay after reconnect is disabled.');
+      }
       return true;
     } catch (e) {
       // `resumeSession`'s own catch already wrote `error.value`; nothing
@@ -967,6 +1002,7 @@ export const useSessionStore = defineStore('session', () => {
     isReconnecting,
     error,
     pendingPermission,
+    diagnosticEvents,
     pendingAuthMethods,
     pendingAuthAgentName,
     availableModes,

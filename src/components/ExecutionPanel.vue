@@ -83,6 +83,22 @@ function renderMarkdown(content: string): string {
       <pre v-if="sessionStore.startupLogs.length" class="startup-log">{{ sessionStore.startupLogs.join('\n') }}</pre>
       <p v-else class="empty-copy">Waiting for launcher output…</p>
     </details>
+
+    <details
+      v-if="sessionStore.diagnosticEvents.length"
+      class="panel-section"
+    >
+      <summary>Diagnostics</summary>
+      <ul class="diagnostic-list">
+        <li
+          v-for="event in sessionStore.diagnosticEvents"
+          :key="event.id"
+        >
+          <time>{{ new Date(event.timestamp).toLocaleTimeString() }}</time>
+          <span>{{ event.message }}</span>
+        </li>
+      </ul>
+    </details>
   </section>
 </template>
 
@@ -190,6 +206,28 @@ function renderMarkdown(content: string): string {
   color: var(--text-code, #abb2bf);
   font-size: 0.75rem;
   white-space: pre-wrap;
+}
+
+.diagnostic-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagnostic-list li {
+  display: flex;
+  gap: 0.45rem;
+  color: var(--text-secondary, #666);
+  font-size: 0.78rem;
+}
+
+.diagnostic-list time {
+  flex-shrink: 0;
+  color: var(--text-muted, #999);
+  font-variant-numeric: tabular-nums;
 }
 
 .empty-copy {

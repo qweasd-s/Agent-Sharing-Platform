@@ -27,3 +27,7 @@ export function snapshotMessages(messages: ChatMessage[]): ChatMessage[] {
     toRaw(messages).map((message) => toRaw(message))
   );
 }
+
+export function shouldReplayAfterReconnect(): false {
+  return false;
+}
