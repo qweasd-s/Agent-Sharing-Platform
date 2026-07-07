@@ -21,10 +21,11 @@ const submitOnEnter = !isMobile();
 // Track expanded thought sections by message id
 const expandedThoughts = ref<Set<string>>(new Set());
 
-const messages = computed(() => sessionStore.messageList);
+const messages = computed(() => sessionStore.viewedMessages);
 const isLoading = computed(() => sessionStore.isLoading);
 const isReconnecting = computed(() => sessionStore.isReconnecting);
-const currentSession = computed(() => sessionStore.currentSession);
+const currentSession = computed(() => sessionStore.viewedSession);
+const canInteract = computed(() => sessionStore.canInteract);
 const availableModes = computed(() => sessionStore.availableModes);
 const currentModeId = computed(() => sessionStore.currentModeId);
 const availableModels = computed(() => sessionStore.availableModels);
@@ -57,7 +58,7 @@ watch(messages, async () => {
 
 async function handleSend() {
   const text = inputText.value.trim();
-  if (!text || isLoading.value) return;
+  if (!text || isLoading.value || !canInteract.value) return;
   
   inputText.value = '';
   try {
@@ -99,6 +100,7 @@ function handleCommandClose() {
 }
 
 function handleCancel() {
+  if (!canInteract.value) return;
   sessionStore.cancelOperation();
 }
 
@@ -165,17 +167,17 @@ function getStatusIcon(status: string): string {
       <h2>{{ currentSession?.title || 'Chat' }}</h2>
       <div class="header-right">
         <ModelPicker 
-          v-if="availableModels.length > 0"
+          v-if="canInteract && availableModels.length > 0"
           :models="availableModels"
           :current-model-id="currentModelId"
-          :disabled="isLoading"
+          :disabled="isLoading || !canInteract"
           @change="handleModelChange"
         />
         <ModePicker 
-          v-if="availableModes.length > 0"
+          v-if="canInteract && availableModes.length > 0"
           :modes="availableModes"
           :current-mode-id="currentModeId"
-          :disabled="isLoading"
+          :disabled="isLoading || !canInteract"
           @change="handleModeChange"
         />
         <span class="agent-name">{{ currentSession?.agentName }}</span>
@@ -230,7 +232,7 @@ function getStatusIcon(status: string): string {
       </div>
       
       <!-- Loading indicator -->
-      <div v-if="isLoading" class="loading-indicator">
+      <div v-if="isLoading && canInteract" class="loading-indicator">
         <span class="spinner"></span>
         <span>Thinking...</span>
         <button class="cancel-btn" @click="handleCancel">Cancel</button>
@@ -238,6 +240,9 @@ function getStatusIcon(status: string): string {
     </div>
     
     <div class="input-container">
+      <p v-if="!canInteract" class="read-only-note">
+        This session is read-only while another Agent is running.
+      </p>
       <CommandPalette
         ref="commandPaletteRef"
         :commands="availableCommands"
@@ -249,19 +254,21 @@ function getStatusIcon(status: string): string {
       <textarea
         v-model="inputText"
         :placeholder="
-          isReconnecting
+          !canInteract
+            ? 'Read-only session'
+            : isReconnecting
             ? 'Reconnecting…'
             : (availableCommands.length > 0
                 ? 'Type your message... (/ for commands)'
                 : 'Type your message...')
         "
-        :disabled="isLoading || isReconnecting"
+        :disabled="isLoading || isReconnecting || !canInteract"
         @keydown="handleKeyDown"
         rows="3"
       />
       <button 
         class="send-btn"
-        :disabled="!inputText.trim() || isLoading || isReconnecting"
+        :disabled="!inputText.trim() || isLoading || isReconnecting || !canInteract"
         @click="handleSend"
       >
         Send
@@ -470,9 +477,21 @@ function getStatusIcon(status: string): string {
 .input-container {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 1rem;
   border-top: 1px solid var(--border-color, #e0e0e0);
+}
+
+.read-only-note {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.1);
+  color: #92400e;
+  font-size: 0.85rem;
 }
 
 textarea {

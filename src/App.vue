@@ -4,15 +4,14 @@ import { canPickFolder, pickFolder, loadKvStore, type KVStore } from './lib/host
 import { useConfigStore } from './stores/config';
 import { useSessionStore } from './stores/session';
 import { initTelemetry } from './lib/telemetry';
-import AgentSelector from './components/AgentSelector.vue';
-import SessionList from './components/SessionList.vue';
+import { SUPPORTED_AGENTS } from './lib/agent-catalog';
+import AgentRail from './components/AgentRail.vue';
 import ChatView from './components/ChatView.vue';
 import PermissionDialog from './components/PermissionDialog.vue';
 import SettingsView from './components/SettingsView.vue';
 import AuthMethodDialog from './components/AuthMethodDialog.vue';
 import TrafficMonitor from './components/TrafficMonitor.vue';
 import StartupProgress from './components/StartupProgress.vue';
-import type { SavedSession } from './lib/types';
 
 const configStore = useConfigStore();
 const sessionStore = useSessionStore();
@@ -65,11 +64,13 @@ function handleOnline() {
 let prefsStore: KVStore | null = null;
 
 const isConnected = computed(() => sessionStore.isConnected);
-const isLoading = computed(() => sessionStore.isLoading);
 const isConnecting = computed(() => sessionStore.isConnecting);
 const isReconnecting = computed(() => sessionStore.isReconnecting);
 const error = computed(() => sessionStore.error || configStore.error);
-const hasAgents = computed(() => configStore.hasAgents);
+const hasAgents = computed(() =>
+  SUPPORTED_AGENTS.some((agent) => Boolean(configStore.config.agents[agent.configName]))
+);
+const hasViewedSession = computed(() => Boolean(sessionStore.viewedSession));
 
 // Name of the agent the reconnect banner refers to. Falls back to the
 // generic "agent" if the saved session has no name (shouldn't happen).
@@ -122,6 +123,11 @@ onMounted(async () => {
   await configStore.loadConfig();
   await configStore.setupHotReload();
   await sessionStore.initStore();
+
+  const firstConfiguredAgent = SUPPORTED_AGENTS.find(
+    (agent) => configStore.config.agents[agent.configName]
+  );
+  selectedAgent.value = firstConfiguredAgent?.configName ?? SUPPORTED_AGENTS[0]?.configName ?? '';
   
   const savedCwd = await prefsStore.get<string>('lastCwd');
   if (savedCwd) {
@@ -140,11 +146,11 @@ onMounted(async () => {
   }
 });
 
-async function handleAgentSelect(agentName: string) {
+function handleAgentSelect(agentName: string) {
   selectedAgent.value = agentName;
 }
 
-async function handleSelectFolder() {
+async function handleSelectFolder(): Promise<string | null> {
   const folder = await pickFolder('Select Working Directory');
   if (folder) {
     selectedCwd.value = folder;
@@ -153,50 +159,50 @@ async function handleSelectFolder() {
       await prefsStore.set('lastCwd', folder);
       await prefsStore.save();
     }
+    return folder;
   }
+  return null;
 }
 
-/** Persist a typed cwd as the user edits it (mobile / web field). */
-async function handleCwdInput(event: Event) {
-  const value = (event.target as HTMLInputElement).value;
-  selectedCwd.value = value;
-  if (prefsStore) {
-    await prefsStore.set('lastCwd', value);
-    await prefsStore.save();
-  }
+function isAbsolutePath(path: string): boolean {
+  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path);
 }
 
-async function handleNewSession() {
-  if (!selectedAgent.value) return;
+async function ensureWorkingDirectory(): Promise<string | null> {
+  let cwd = selectedCwd.value.trim();
 
-  // ACP requires an absolute working directory; passing '.' is rejected by
-  // most agents. On desktop the folder picker always returns an absolute
-  // path, but on mobile the user types it, so validate up-front and surface
-  // a helpful error rather than letting the agent reject `session/new`.
-  const cwd = selectedCwd.value.trim();
+  if (!cwd || !isAbsolutePath(cwd)) {
+    if (folderPickerAvailable) {
+      const picked = await handleSelectFolder();
+      cwd = picked?.trim() ?? '';
+    }
+  }
+
   if (!cwd) {
     sessionStore.error = 'Please enter a working directory (absolute path on the agent\u2019s machine).';
-    return;
-  }
-  const isAbsolute = cwd.startsWith('/') || /^[A-Za-z]:[\\/]/.test(cwd);
-  if (!isAbsolute) {
-    sessionStore.error = `Working directory must be an absolute path (got: ${cwd}).`;
-    return;
+    return null;
   }
 
-  try {
-    await sessionStore.createSession(selectedAgent.value, cwd);
-  } catch (e) {
-    console.error('Failed to create session:', e);
+  if (!isAbsolutePath(cwd)) {
+    sessionStore.error = `Working directory must be an absolute path (got: ${cwd}).`;
+    return null;
   }
+
+  return cwd;
 }
 
-async function handleResumeSession(session: SavedSession) {
-  selectedAgent.value = session.agentName;
+async function handleNewSessionForAgent(agentName: string) {
+  selectedAgent.value = agentName;
+
+  const cwd = await ensureWorkingDirectory();
+  if (!cwd) {
+    return;
+  }
+
   try {
-    await sessionStore.resumeSession(session);
+    await sessionStore.createSession(agentName, cwd);
   } catch (e) {
-    console.error('Failed to resume session:', e);
+    console.error('Failed to create session:', e);
   }
 }
 
@@ -284,56 +290,32 @@ function clearError() {
       </div>
       
       <div class="sidebar-content">
-        <!-- Agent Selection -->
-        <div class="section">
-          <AgentSelector 
-            v-model:selected="selectedAgent"
-            @select="handleAgentSelect"
-          />
-          
-          <!-- Working Directory Picker -->
+        <AgentRail
+          :selected-agent="selectedAgent"
+          @select-agent="handleAgentSelect"
+          @new-session="handleNewSessionForAgent"
+          @view-session="sessionStore.viewSession"
+          @delete-session="handleDeleteSession"
+        />
+
+        <div class="sidebar-controls">
           <div class="cwd-picker">
             <label>Working Directory:</label>
-            <!-- Desktop: read-only display + folder picker. -->
-            <div v-if="folderPickerAvailable" class="cwd-row">
-              <span class="cwd-path" :title="selectedCwd || 'Current directory'">
-                {{ selectedCwd ? selectedCwd.split(/[\\/]/).pop() : '.' }}
+            <div class="cwd-row">
+              <span class="cwd-path" :title="selectedCwd || 'Pick a folder when starting'">
+                {{ selectedCwd ? selectedCwd.split(/[\\/]/).pop() : 'Pick on start' }}
               </span>
-              <button 
-                class="cwd-btn" 
+              <button
+                class="cwd-btn"
                 @click="handleSelectFolder"
                 title="Select folder"
-                :disabled="isConnecting || isConnected"
+                :disabled="!folderPickerAvailable || isConnecting || isConnected"
               >
                 📁
               </button>
             </div>
-            <!-- Mobile / web: free-text input. The cwd is interpreted by
-                 the remote agent, so the path must exist on the agent's
-                 machine. -->
-            <input
-              v-else
-              class="cwd-input"
-              type="text"
-              :value="selectedCwd"
-              @input="handleCwdInput"
-              :disabled="isConnecting || isConnected"
-              placeholder="/absolute/path/on/agent"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-            />
           </div>
-          
-          <button 
-            v-if="hasAgents && !isConnected && !isConnecting"
-            class="new-session-btn"
-            :disabled="!selectedAgent || isLoading"
-            @click="handleNewSession"
-          >
-            {{ isLoading ? 'Connecting...' : 'New Session' }}
-          </button>
-          
+
           <!-- Startup Progress -->
           <StartupProgress 
             v-if="isConnecting"
@@ -353,14 +335,6 @@ function clearError() {
           >
             Disconnect
           </button>
-        </div>
-        
-        <!-- Session List -->
-        <div class="section">
-          <SessionList 
-            @resume="handleResumeSession"
-            @delete="handleDeleteSession"
-          />
         </div>
       </div>
     </aside>
@@ -418,15 +392,15 @@ function clearError() {
           <button class="error-close" @click="clearError" title="Dismiss">×</button>
         </div>
         
-        <!-- Chat View when connected -->
-        <ChatView v-if="isConnected" />
+        <!-- Chat View when a live or saved session is selected -->
+        <ChatView v-if="hasViewedSession" />
         
         <!-- Welcome screen when not connected -->
         <div v-else class="welcome-screen">
           <h2>Welcome to ACP UI</h2>
-          <p>Select an agent and create a new session to get started.</p>
+          <p>Select an Agent, create a new session, or open a saved session to browse its history.</p>
           <p v-if="!hasAgents" class="hint">
-            Configure agents in your config file to begin.
+            Configure Codex, Claude Code, OpenClaw, or Hermes to begin.
           </p>
         </div>
       </main>
@@ -576,6 +550,10 @@ html, body, #app {
 .sidebar-content {
   flex: 1;
   overflow-y: auto;
+}
+
+.sidebar-controls {
+  padding: 0 1rem 1rem;
 }
 
 .section {
