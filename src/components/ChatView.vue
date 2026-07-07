@@ -18,9 +18,6 @@ const commandPaletteRef = ref<InstanceType<typeof CommandPalette> | null>(null);
 // Send button. On desktop, Enter still submits and Shift+Enter newlines.
 const submitOnEnter = !isMobile();
 
-// Track expanded thought sections by message id
-const expandedThoughts = ref<Set<string>>(new Set());
-
 const messages = computed(() => sessionStore.viewedMessages);
 const isLoading = computed(() => sessionStore.isLoading);
 const isReconnecting = computed(() => sessionStore.isReconnecting);
@@ -120,44 +117,8 @@ async function handleModelChange(modelId: string) {
   }
 }
 
-function isThoughtExpanded(messageId: string): boolean {
-  return expandedThoughts.value.has(messageId);
-}
-
-function toggleThought(messageId: string): void {
-  if (expandedThoughts.value.has(messageId)) {
-    expandedThoughts.value.delete(messageId);
-  } else {
-    expandedThoughts.value.add(messageId);
-  }
-}
-
 function renderMarkdown(content: string): string {
   return marked.parse(content, { async: false }) as string;
-}
-
-function getToolIcon(kind: string): string {
-  switch (kind) {
-    case 'read': return '📖';
-    case 'edit': return '✏️';
-    case 'delete': return '🗑️';
-    case 'move': return '📦';
-    case 'search': return '🔍';
-    case 'execute': return '▶️';
-    case 'think': return '💭';
-    case 'fetch': return '🌐';
-    default: return '🔧';
-  }
-}
-
-function getStatusIcon(status: string): string {
-  switch (status) {
-    case 'pending': return '⏳';
-    case 'in_progress': return '⚙️';
-    case 'completed': return '✓';
-    case 'failed': return '✗';
-    default: return '';
-  }
 }
 </script>
 
@@ -192,36 +153,6 @@ function getStatusIcon(status: string): string {
       >
         <div class="message-header">
           <span class="role">{{ message.role === 'user' ? 'You' : 'Assistant' }}</span>
-        </div>
-        
-        <!-- Agent thinking section (collapsible) - shown first to explain reasoning -->
-        <div v-if="message.thought && message.role === 'assistant'" class="thought-section">
-          <button class="thought-toggle" @click="toggleThought(message.id)">
-            <span class="thought-icon">💭</span>
-            <span class="thought-label">{{ isThoughtExpanded(message.id) ? 'Hide Thinking' : 'Show Thinking' }}</span>
-            <span class="thought-chevron">{{ isThoughtExpanded(message.id) ? '▲' : '▼' }}</span>
-          </button>
-          <div v-if="isThoughtExpanded(message.id)" class="thought-content">
-            <div v-html="renderMarkdown(message.thought)" />
-          </div>
-        </div>
-        
-        <!-- Tool calls for this message (shown after thinking) -->
-        <div v-if="message.toolCalls?.length" class="tool-calls-section">
-          <div 
-            v-for="tc in message.toolCalls" 
-            :key="tc.toolCallId"
-            :class="['tool-call-inline', `tool-${tc.status}`]"
-          >
-            <span class="tool-icon">{{ getToolIcon(tc.kind) }}</span>
-            <span class="tool-name">{{ tc.title }}</span>
-            <span v-if="tc.locations?.length" class="tool-location">
-              {{ tc.locations[0].path }}
-            </span>
-            <span :class="['tool-status', `status-${tc.status}`]">
-              {{ getStatusIcon(tc.status) }}
-            </span>
-          </div>
         </div>
         
         <div 
@@ -343,72 +274,6 @@ function getStatusIcon(status: string): string {
   font-size: 0.875rem;
   color: var(--text-secondary, #666);
 }
-
-/* Tool calls inline styles */
-.tool-calls-section {
-  margin-bottom: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.tool-call-inline {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.625rem;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  background: rgba(0, 0, 0, 0.04);
-  border-left: 2px solid var(--border-color);
-}
-
-.tool-pending {
-  border-left-color: #f59e0b;
-}
-
-.tool-in_progress {
-  border-left-color: #3b82f6;
-  background: rgba(59, 130, 246, 0.08);
-}
-
-.tool-completed {
-  border-left-color: #10b981;
-  background: rgba(16, 185, 129, 0.08);
-}
-
-.tool-failed {
-  border-left-color: #ef4444;
-  background: rgba(239, 68, 68, 0.08);
-}
-
-.tool-icon {
-  font-size: 0.875rem;
-}
-
-.tool-name {
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.tool-location {
-  flex: 1;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tool-status {
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.status-pending { color: #f59e0b; }
-.status-in_progress { color: #3b82f6; }
-.status-completed { color: #10b981; }
-.status-failed { color: #ef4444; }
 
 .message-content {
   line-height: 1.5;
@@ -575,70 +440,4 @@ textarea:focus {
   }
 }
 
-/* Agent Thinking Section */
-.thought-section {
-  margin-bottom: 0.75rem;
-  border: 1px solid var(--border-color, #e0e0e0);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.thought-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  background: var(--bg-hover, #f5f5f5);
-  border: none;
-  cursor: pointer;
-  font-size: 0.85rem;
-  color: var(--text-muted, #666);
-  text-align: left;
-  transition: background 0.15s ease;
-}
-
-.thought-toggle:hover {
-  background: var(--bg-user, #e3f2fd);
-}
-
-.thought-icon {
-  font-size: 1rem;
-  flex-shrink: 0;
-}
-
-.thought-label {
-  flex: 1;
-  font-weight: 500;
-}
-
-.thought-chevron {
-  font-size: 0.7rem;
-  color: var(--text-muted, #999);
-}
-
-.thought-content {
-  padding: 0.75rem 1rem 0.75rem 1.25rem;
-  background: var(--bg-main, #fafafa);
-  border-top: 1px solid var(--border-color, #e0e0e0);
-  font-size: 0.9rem;
-  color: var(--text-muted, #666);
-  font-style: italic;
-  line-height: 1.5;
-}
-
-.thought-content :deep(p) {
-  margin: 0 0 0.5rem 0;
-}
-
-.thought-content :deep(p:last-child) {
-  margin-bottom: 0;
-}
-
-.thought-content :deep(code) {
-  background: var(--bg-hover, #f0f0f0);
-  padding: 0.125rem 0.25rem;
-  border-radius: 3px;
-  font-size: 0.85em;
-}
 </style>

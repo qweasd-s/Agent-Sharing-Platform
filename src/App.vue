@@ -7,6 +7,7 @@ import { initTelemetry } from './lib/telemetry';
 import { SUPPORTED_AGENTS } from './lib/agent-catalog';
 import AgentRail from './components/AgentRail.vue';
 import ChatView from './components/ChatView.vue';
+import ExecutionPanel from './components/ExecutionPanel.vue';
 import PermissionDialog from './components/PermissionDialog.vue';
 import SettingsView from './components/SettingsView.vue';
 import AuthMethodDialog from './components/AuthMethodDialog.vue';
@@ -26,6 +27,7 @@ const showSidebar = ref(true);
 const showSettings = ref(false);
 const showTrafficMonitor = ref(false);
 const showStartupDetails = ref(false);
+const showExecutionPanel = ref(false);
 
 // Reactive flag tracking whether the viewport is narrow enough to show the
 // sidebar as a slide-in drawer (mobile / very narrow desktop windows). Used
@@ -243,6 +245,10 @@ function handleBackdropClick() {
   if (isNarrowLayout.value) showSidebar.value = false;
 }
 
+function closeExecutionPanel() {
+  showExecutionPanel.value = false;
+}
+
 onBeforeUnmount(() => {
   if (narrowMql) {
     narrowMql.removeEventListener('change', syncNarrowLayout);
@@ -268,7 +274,13 @@ function clearError() {
 </script>
 
 <template>
-  <div class="app-container" :class="{ 'narrow-layout': isNarrowLayout }">
+  <div
+    class="app-container workspace-shell"
+    :class="{
+      'narrow-layout': isNarrowLayout,
+      'sidebar-collapsed': !showSidebar,
+    }"
+  >
     <!-- Sidebar (slides in as a drawer on narrow viewports) -->
     <aside
       v-show="showSidebar"
@@ -357,6 +369,15 @@ function clearError() {
       aria-label="Open menu"
     >☰</button>
 
+    <button
+      class="execution-toggle"
+      type="button"
+      @click="showExecutionPanel = true"
+      aria-label="Open execution details"
+    >
+      ⚙
+    </button>
+
     <!-- Collapsed sidebar toggle -->
     <button 
       v-if="!showSidebar" 
@@ -410,6 +431,19 @@ function clearError() {
         <TrafficMonitor @close="showTrafficMonitor = false" />
       </div>
     </div>
+
+    <div
+      v-show="showExecutionPanel"
+      class="execution-backdrop"
+      @click="closeExecutionPanel"
+    />
+
+    <aside
+      class="execution-column"
+      :class="{ 'is-open': showExecutionPanel }"
+    >
+      <ExecutionPanel />
+    </aside>
     
     <!-- Permission Dialog -->
     <PermissionDialog 
@@ -494,14 +528,19 @@ html, body, #app {
 
 <style scoped>
 .app-container {
-  display: flex;
+  display: grid;
+  grid-template-columns: 280px minmax(480px, 1fr) 320px;
   height: 100vh;
   overflow: hidden;
 }
 
+.app-container.sidebar-collapsed {
+  grid-template-columns: minmax(480px, 1fr) 320px;
+}
+
 .sidebar {
-  width: 320px;
-  min-width: 320px;
+  width: 100%;
+  min-width: 0;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-color);
   display: flex;
@@ -674,7 +713,7 @@ html, body, #app {
 }
 
 .main-area {
-  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -691,6 +730,19 @@ html, body, #app {
 .traffic-panel {
   flex-shrink: 0;
   border-top: 2px solid var(--border-color);
+}
+
+.execution-column {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.execution-toggle {
+  display: none;
+}
+
+.execution-backdrop {
+  display: none;
 }
 
 .error-banner {
@@ -823,9 +875,63 @@ html, body, #app {
   display: none;
 }
 
+@media (max-width: 1000px) {
+  .app-container {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .app-container.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .execution-column {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 120;
+    width: min(360px, 86vw);
+    transform: translateX(100%);
+    transition: transform 0.18s ease;
+    box-shadow: -2px 0 18px rgba(0, 0, 0, 0.25);
+  }
+
+  .execution-column.is-open {
+    transform: translateX(0);
+  }
+
+  .execution-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  .execution-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+    right: 0.5rem;
+    z-index: 50;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--bg-sidebar);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-size: 1rem;
+    cursor: pointer;
+  }
+}
+
 @media (max-width: 800px) {
   .app-container {
     /* Prevent the off-screen drawer from causing horizontal scroll. */
+    grid-template-columns: minmax(0, 1fr);
     overflow-x: hidden;
   }
 
